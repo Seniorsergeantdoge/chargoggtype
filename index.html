@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<title>Chargoggtype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: left-aligned column. Mode bar on top, one large typing stage, results replace the stage in place. */
+:root {
+  --bg: #eef2ef;
+  --surface: #e2e9e5;
+  --untyped: #8fa19d;
+  --typed: #14282c;
+  --accent: #b5651d;
+  --error: #c0392b;
+  --line: #cbd6d1;
+  --muted: #566b6f;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1a1d; --surface: #16262a; --untyped: #4d6569; --typed: #dce8e4;
+    --accent: #e0a458; --error: #ea6f66; --line: #233438; --muted: #86a09f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1a1d; --surface: #16262a; --untyped: #4d6569; --typed: #dce8e4;
+  --accent: #e0a458; --error: #ea6f66; --line: #233438; --muted: #86a09f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--typed);
+  font-family: var(--font-mono);
+  padding-block: 1.5rem 2.5rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  min-height: 100vh;
+}
+.wrap { max-width: 62rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; letter-spacing: -0.01em; margin: 0; }
+h1 span { color: var(--accent); }
+.modes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: 0.85rem; }
+.modes .sep { width: 1px; height: 1rem; background: var(--line); margin: 0 0.5rem; }
+.modes button, .link {
+  font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer;
+  padding: 0.35rem 0.5rem; border-radius: 0.25rem;
+}
+.modes button:hover, .link:hover { color: var(--typed); }
+.modes button[aria-pressed="true"] { color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.hud { display: flex; justify-content: space-between; gap: 1rem; color: var(--accent); font-size: 1.25rem; font-variant-numeric: tabular-nums; min-height: 1.75rem; }
+.hud .wpm { color: var(--muted); font-size: 0.95rem; align-self: flex-end; }
+
+.stage { position: relative; cursor: text; padding-block: 1rem; min-width: 0; }
+.words { display: flex; flex-direction: column; gap: 1.1rem; font-size: clamp(1.05rem, 0.4rem + 2.9vw, 1.75rem); line-height: 1.5; min-width: 0; }
+.word { overflow-wrap: anywhere; word-break: break-all; color: var(--untyped); min-width: 0; }
+.word.hidden { visibility: hidden; }
+.word.done { opacity: 0.45; }
+.word.done.wrong { text-decoration: underline wavy var(--error); text-underline-offset: 0.3em; }
+.word.later { opacity: 0.7; }
+.word .ok { color: var(--typed); }
+.word .bad { color: var(--error); }
+.word .extra { color: var(--error); opacity: 0.8; }
+.word .caret { box-shadow: inset 2px 0 0 var(--accent); animation: blink 1s steps(1) infinite; }
+.word .caret-end { box-shadow: inset -2px 0 0 var(--accent); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 0%, 50% { box-shadow-opacity: 1; } }
+.word .caret { animation-name: blinkL; }
+.word .caret-end { animation-name: blinkR; }
+@keyframes blinkL { 0%, 55% { box-shadow: inset 2px 0 0 var(--accent); } 55.01%, 100% { box-shadow: inset 2px 0 0 transparent; } }
+@keyframes blinkR { 0%, 55% { box-shadow: inset -2px 0 0 var(--accent); } 55.01%, 100% { box-shadow: inset -2px 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .word .caret, .word .caret-end { animation: none; } }
+.stage.blurred .words { filter: blur(5px); opacity: 0.6; }
+.focus-hint { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--typed); font-size: 0.95rem; }
+.stage.blurred .focus-hint { display: flex; }
+#inp { position: absolute; opacity: 0; width: 1px; height: 1px; left: 0; top: 0; font-size: 16px; border: 0; padding: 0; }
+
+.keys { color: var(--muted); font-size: 0.8rem; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+kbd { font-family: inherit; background: var(--surface); color: var(--typed); border-radius: 0.25rem; padding: 0.1rem 0.4rem; }
+
+.results { display: flex; flex-direction: column; gap: 1.75rem; min-width: 0; }
+.headline { display: flex; flex-wrap: wrap; gap: 1rem 3rem; align-items: flex-end; }
+.stat { display: flex; flex-direction: column; gap: 0.1rem; }
+.stat .lbl { color: var(--muted); font-size: 0.85rem; }
+.stat .num { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.5rem, 8vw, 4.5rem); line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.stat.sm .num { font-size: clamp(1.5rem, 5vw, 2.25rem); color: var(--typed); }
+.best { color: var(--muted); font-size: 0.85rem; }
+.best b { color: var(--accent); font-weight: 500; }
+.bars { display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.8rem; min-width: 0; }
+.bars h2 { font-family: var(--font-display); font-weight: 500; font-size: 0.95rem; margin: 0 0 0.4rem; color: var(--muted); }
+.row { display: grid; grid-template-columns: 2rem 1fr 5.5rem; align-items: center; gap: 0.75rem; font-variant-numeric: tabular-nums; }
+.row .track { background: var(--surface); height: 0.6rem; border-radius: 0.2rem; overflow: hidden; }
+.row .fill { height: 100%; background: var(--accent); border-radius: 0.2rem; }
+.row.typo .fill { background: var(--error); }
+.row .val { text-align: right; color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.btn { font: inherit; font-size: 0.9rem; background: var(--accent); color: var(--bg); border: 0; border-radius: 0.3rem; padding: 0.6rem 1.1rem; cursor: pointer; font-weight: 700; }
+.btn:hover { filter: brightness(1.08); }
+
+footer { color: var(--muted); font-size: 0.78rem; line-height: 1.6; max-width: 46rem; margin: 0; }
+footer b { color: var(--typed); font-weight: 500; overflow-wrap: anywhere; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>chargogg<span>type</span></h1>
+    <nav class="modes" aria-label="Test settings" id="modes"></nav>
+  </header>
+
+  <main id="test">
+    <div class="hud"><span id="hud-main">0</span><span class="wpm" id="hud-wpm">0 wpm</span></div>
+    <div class="stage" id="stage">
+      <div class="words" id="words" aria-live="off"></div>
+      <div class="focus-hint" id="hint">click here or start typing</div>
+      <input id="inp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type the word shown">
+    </div>
+    <p class="keys"><span><kbd>space</kbd> next word</span><span><kbd>tab</kbd> restart</span></p>
+  </main>
+
+  <section class="results" id="results" hidden></section>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+(function () {
+  var WORD = 'chargoggagoggmanchauggagoggchaubunagungamaugg';
+  var MODES = { words: [1, 3, 5, 10], time: [15, 30, 60] };
+  var LABEL = { words: 'words', time: 'time' };
+  function $(id) { return document.getElementById(id); }
+
+  var mode = 'words', count = 3;
+  try {
+    var saved = JSON.parse(localStorage.getItem('chargoggtype-mode') || 'null');
+    if (saved && MODES[saved.mode] && MODES[saved.mode].indexOf(saved.count) > -1) { mode = saved.mode; count = saved.count; }
+  } catch (e) {}
+
+  var words, wi, cur, hist, recs, t0, tPrev, started, finished, finalElapsed, keys, wrongKeys, spaceOk, timer;
+
+  function esc(c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : c; }
+
+  /* ---------- mode bar ---------- */
+  function buildModes() {
+    var h = '';
+    ['words', 'time'].forEach(function (m) {
+      h += '<button type="button" data-mode="' + m + '" aria-pressed="' + (m === mode) + '">' + LABEL[m] + '</button>';
+    });
+    h += '<span class="sep"></span>';
+    MODES[mode].forEach(function (n) {
+      h += '<button type="button" data-count="' + n + '" aria-pressed="' + (n === count) + '">' + n + '</button>';
+    });
+    $('modes').innerHTML = h;
+  }
+  $('modes').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.mode) { mode = b.dataset.mode; count = MODES[mode][1]; }
+    if (b.dataset.count) count = parseInt(b.dataset.count, 10);
+    try { localStorage.setItem('chargoggtype-mode', JSON.stringify({ mode: mode, count: count })); } catch (err) {}
+    buildModes(); reset(); $('inp').focus();
+  });
+
+  /* ---------- test lifecycle ---------- */
+  function reset() {
+    clearInterval(timer);
+    words = []; for (var i = 0; i < (mode === 'words' ? count : 8); i++) words.push(WORD);
+    wi = 0; cur = ''; hist = []; recs = [];
+    started = false; finished = false; finalElapsed = 0; keys = 0; wrongKeys = 0; spaceOk = 0;
+    $('results').hidden = true; $('test').hidden = false;
+    render(); hud();
+  }
+  function begin() {
+    started = true; t0 = tPrev = performance.now();
+    timer = setInterval(tick, 100);
+  }
+  function elapsed() { return finished ? finalElapsed : (performance.now() - t0) / 1000; }
+  function tick() {
+    if (mode === 'time' && elapsed() >= count) { finish(); return; }
+    hud();
+  }
+
+  function tally() {
+    var ok = 0, bad = 0, extra = 0, missed = 0, i, j, t, h, n;
+    for (i = 0; i < hist.length; i++) {
+      t = words[i]; h = hist[i]; n = Math.min(t.length, h.length);
+      for (j = 0; j < n; j++) { if (h[j] === t[j]) ok++; else bad++; }
+      extra += Math.max(0, h.length - t.length);
+      missed += Math.max(0, t.length - h.length);
+    }
+    if (!finished || cur) {
+      t = words[wi];
+      if (t) {
+        n = Math.min(t.length, cur.length);
+        for (j = 0; j < n; j++) { if (cur[j] === t[j]) ok++; else bad++; }
+        extra += Math.max(0, cur.length - t.length);
+      }
+    }
+    return { ok: ok, bad: bad, extra: extra, missed: missed };
+  }
+  function calc(e) {
+    var t = tally(), mins = Math.max(e, 2) / 60;
+    return {
+      t: t,
+      wpm: (t.ok + spaceOk) / 5 / mins,
+      raw: (t.ok + t.bad + t.extra + hist.length) / 5 / mins,
+      acc: keys ? Math.max(0, (keys - wrongKeys) / keys * 100) : 100
+    };
+  }
+
+  function hud() {
+    var e = started ? elapsed() : 0;
+    $('hud-main').textContent = mode === 'words'
+      ? Math.min(wi + 1, count) + ' / ' + count
+      : String(Math.max(0, Math.ceil(count - e)));
+    $('hud-wpm').textContent = (started ? Math.round(calc(e).wpm) : 0) + ' wpm';
+  }
+
+  /* ---------- input ---------- */
+  function commit(withSpace) {
+    var t = words[wi], now = performance.now(), ms = now - tPrev, exact = cur === t;
+    tPrev = now;
+    hist[wi] = cur;
+    recs.push({ ms: ms, ok: exact, wpm: exact ? (t.length / 5) / (ms / 60000) : 0 });
+    if (withSpace && exact) spaceOk++;
+    wi++; cur = '';
+    if (mode === 'time') { while (words.length < wi + 6) words.push(WORD); }
+  }
+  function press(ch) {
+    if (finished) return;
+    if (!started) begin();
+    var t = words[wi];
+    if (ch === ' ') {
+      if (!cur) return;
+      keys++; if (cur !== t) wrongKeys++;
+      commit(true);
+      if (mode === 'words' && wi >= count) { finish(); return; }
+    } else {
+      if (cur.length >= t.length + 10) return;
+      cur += ch; keys++;
+      if (cur.length > t.length || cur[cur.length - 1] !== t[cur.length - 1]) wrongKeys++;
+      if (mode === 'words' && wi === count - 1 && cur === t) {
+        commit(false); finish(); return;
+      }
+    }
+    render(); hud();
+  }
+  function back() {
+    if (finished || !cur) return;
+    cur = cur.slice(0, -1);
+    render();
+  }
+  window.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Tab' || e.key === 'Escape') { e.preventDefault(); reset(); return; }
+    if (finished) { if (e.key === 'Enter') { e.preventDefault(); reset(); } return; }
+    if (e.key === 'Backspace') { e.preventDefault(); back(); return; }
+    if (e.key.length === 1) { e.preventDefault(); press(e.key); }
+  });
+  $('inp').addEventListener('input', function (e) {
+    if (e.inputType === 'deleteContentBackward') back();
+    else if (e.data) { for (var i = 0; i < e.data.length; i++) press(e.data[i]); }
+    this.value = '';
+  });
+  $('inp').addEventListener('focus', function () { $('stage').classList.remove('blurred'); });
+  $('inp').addEventListener('blur', function () { $('stage').classList.add('blurred'); });
+  $('stage').addEventListener('click', function () { $('inp').focus(); });
+
+  /* ---------- rendering ---------- */
+  function wordHtml(i) {
+    var t = words[i], active = i === wi, done = i < wi, typed = done ? hist[i] : active ? cur : '';
+    var spans = [], j;
+    for (j = 0; j < t.length; j++) {
+      var c = '';
+      if (j < typed.length) c = typed[j] === t[j] ? 'ok' : 'bad';
+      spans.push({ ch: t[j], cls: c });
+    }
+    for (j = t.length; j < typed.length; j++) spans.push({ ch: typed[j], cls: 'extra' });
+    if (active) {
+      var idx = typed.length;
+      if (idx < t.length) spans[idx].cls += ' caret';
+      else spans[spans.length - 1].cls += ' caret-end';
+    }
+    var h = '';
+    for (j = 0; j < spans.length; j++) h += '<span class="' + spans[j].cls + '">' + esc(spans[j].ch) + '</span>';
+    var cls = 'word' + (done ? ' done' + (hist[i] !== t ? ' wrong' : '') : active ? '' : ' later');
+    return '<div class="' + cls + '">' + h + '</div>';
+  }
+  function render() {
+    var h = '', i;
+    if (wi === 0) h += '<div class="word hidden">' + WORD + '</div>';
+    else h += wordHtml(wi - 1);
+    var end = mode === 'words' ? Math.min(count, wi + 3) : wi + 3;
+    for (i = wi; i < end; i++) h += wordHtml(i);
+    $('words').innerHTML = h;
+  }
+
+  /* ---------- results ---------- */
+  function finish() {
+    if (finished) return;
+    finished = true; clearInterval(timer);
+    finalElapsed = mode === 'time' ? count : (performance.now() - t0) / 1000;
+    var s = calc(finalElapsed), t = s.t;
+    var wpm = Math.round(s.wpm), key = 'chargoggtype-best-' + mode + '-' + count, prev = null, isBest = false;
+    try { prev = parseInt(localStorage.getItem(key), 10); if (isNaN(prev)) prev = null; } catch (e) {}
+    if (prev === null || wpm > prev) { isBest = prev !== null; try { localStorage.setItem(key, String(wpm)); } catch (e) {} }
+    var bestTxt = prev === null ? 'first result for this setting' : isBest ? '<b>new best</b>, previous ' + prev + ' wpm' : 'best ' + prev + ' wpm';
+
+    var maxW = 1; recs.forEach(function (r) { if (r.wpm > maxW) maxW = r.wpm; });
+    var rows = '';
+    recs.forEach(function (r, i) {
+      rows += '<div class="row' + (r.ok ? '' : ' typo') + '"><span>' + (i + 1) + '</span><div class="track"><div class="fill" style="width:' +
+        (r.ok ? Math.max(2, r.wpm / maxW * 100) : 100).toFixed(1) + '%"></div></div><span class="val">' +
+        (r.ok ? Math.round(r.wpm) + ' wpm' : 'typo') + '</span></div>';
+    });
+    if (!recs.length) rows = '<div class="best">No complete word in this run.</div>';
+
+    $('results').innerHTML =
+      '<div class="headline">' +
+        '<div class="stat"><span class="lbl">wpm</span><span class="num">' + wpm + '</span></div>' +
+        '<div class="stat"><span class="lbl">accuracy</span><span class="num">' + Math.round(s.acc) + '%</span></div>' +
+      '</div>' +
+      '<div class="headline">' +
+        '<div class="stat sm"><span class="lbl">raw</span><span class="num">' + Math.round(s.raw) + '</span></div>' +
+        '<div class="stat sm"><span class="lbl">time</span><span class="num">' + finalElapsed.toFixed(1) + 's</span></div>' +
+        '<div class="stat sm"><span class="lbl">correct / wrong / extra / missed</span><span class="num">' + t.ok + ' / ' + t.bad + ' / ' + t.extra + ' / ' + t.missed + '</span></div>' +
+        '<div class="stat sm"><span class="lbl">test</span><span class="num">' + (mode === 'words' ? count + (count === 1 ? ' word' : ' words') : count + 's') + '</span></div>' +
+      '</div>' +
+      '<div class="best">' + bestTxt + '</div>' +
+      '<div class="bars"><h2>speed per word</h2>' + rows + '</div>' +
+      '<div class="actions"><button type="button" class="btn" id="again">next test</button><span class="best"><kbd>tab</kbd> or <kbd>enter</kbd></span></div>';
+    $('test').hidden = true; $('results').hidden = false;
+    $('again').addEventListener('click', function () { reset(); $('inp').focus(); });
+    $('again').focus();
+  }
+
+  $('foot').innerHTML = 'The word is the name of a lake in Webster, Massachusetts: <b>' + WORD + '</b>, ' + WORD.length +
+    ' letters. Every test is that word, typed again. Press space after each word. A mistyped word is underlined and still counts against accuracy.';
+
+  buildModes(); reset();
+  try { $('inp').focus(); } catch (e) {}
+  if (document.activeElement !== $('inp')) $('stage').classList.add('blurred');
+})();
+</script>
+
+</html>
